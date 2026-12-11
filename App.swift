@@ -1,213 +1,171 @@
 // App.swift: a complete macOS app in one file.
 //
-// Example: drop an image, pick a size and format, and the app runs macOS's
-// built-in `sips` tool to convert it. Drag the result out to Finder.
-// Most small tools are this shape: a native window around a command-line tool.
+// Example: a tiny image markup tool. Drop an image, draw arrows and scribbles,
+// save it as a PNG.
 //
-// Build: ./build.sh    Run: open Resize.app
+// Build: ./build.sh    Run: open Scribble.app
 
 import SwiftUI
 import UniformTypeIdentifiers
 
-// Everything you might want to tweak lives here.
-enum Config {
-    static let title = "Resize"
-    static let tool = "/usr/bin/sips"
-    static let sizes = [512, 1024, 2048]
+let colors: [Color] = [.red, .orange, .yellow, .green, .blue, .black]
 
-    /// Results go to an `output/` folder next to the .app.
-    static var outputDir: URL {
-        Bundle.main.bundleURL
-            .deletingLastPathComponent()
-            .appendingPathComponent("output", isDirectory: true)
-    }
-}
-
-enum Format: String, CaseIterable, Identifiable {
-    case jpeg, png, heic
-    var id: Self { self }
+/// What you draw on before dropping an image: white, 1200×600 points (2400×1200 pixels).
+let blankCanvas = NSImage(size: NSSize(width: 1200, height: 600), flipped: false) { rect in
+    NSColor.white.setFill()
+    rect.fill()
+    return true
 }
 
 @main
-struct ResizeApp: App {
+struct ScribbleApp: App {
     var body: some Scene {
-        WindowGroup(Config.title) {
+        WindowGroup("Scribble") {
             ContentView()
-                .frame(minWidth: 720, minHeight: 440)
+                .frame(minWidth: 600, minHeight: 400)
         }
     }
 }
 
 struct ContentView: View {
-    @State private var input: URL?
-    @State private var output: URL?
-    @State private var maxSide = 1024
-    @State private var format = Format.jpeg
-    @State private var isRunning = false
-    @State private var status = "Drop an image on the left."
+    @State private var image = blankCanvas
+    @State private var name = "scribble"
+    @State private var marks: [Mark] = []
+    @State private var tool = Mark.Tool.arrow
+    @State private var color = Color.red
+    @State private var isDrawing = false
 
     var body: some View {
-        VStack(spacing: 20) {
-            HStack(spacing: 20) {
-                DropZone(url: $input)
-                ResultView(url: output, isRunning: isRunning)
-            }
-
-            HStack(spacing: 20) {
-                Picker("Longest side", selection: $maxSide) {
-                    ForEach(Config.sizes, id: \.self) { Text(verbatim: "\($0) px").tag($0) }
-                }
-                .fixedSize()
-
-                Picker("Format", selection: $format) {
-                    ForEach(Format.allCases) { Text($0.rawValue.uppercased()).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .fixedSize()
-
-                Spacer()
-
-                Button(isRunning ? "Converting…" : "Convert", action: convert)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(input == nil || isRunning)
-            }
-
-            Text(status)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .lineLimit(3)
-                .textSelection(.enabled)
+        GeometryReader { geo in
+            let scale = geo.size.width / image.size.width
+            MarkupCanvas(image: image, marks: marks)
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        let p = CGPoint(x: drag.location.x / scale, y: drag.location.y / scale)
+                        if isDrawing {
+                            marks[marks.count - 1].points.append(p)
+                        } else {
+                            marks.append(Mark(tool: tool, color: color, points: [p]))
+                            isDrawing = true
+                        }
+                    }
+                    .onEnded { _ in isDrawing = false })
+                .onHover { $0 ? NSCursor.crosshair.push() : NSCursor.pop() }
         }
+        .aspectRatio(image.size, contentMode: .fit)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(20)
-    }
-
-    func convert() {
-        guard let input else { return }
-        let dir = Config.outputDir
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let out = uniqueURL(in: dir,
-                            stem: input.deletingPathExtension().lastPathComponent,
-                            ext: format.rawValue)
-
-        isRunning = true
-        output = nil
-        status = "Converting…"
-
-        Task {
-            let result = await run(Config.tool, [
-                "-Z", "\(maxSide)",
-                "-s", "format", format.rawValue,
-                input.path, "--out", out.path,
-            ])
-            isRunning = false
-            if result.status == 0 {
-                output = out
-                status = "Saved \(out.path). Drag the result anywhere to copy it."
-            } else {
-                status = "Failed (exit \(result.status)): \(result.log)"
-            }
-        }
-    }
-}
-
-// MARK: - Views
-
-/// Accepts a file dropped from Finder.
-struct DropZone: View {
-    @Binding var url: URL?
-    @State private var isTargeted = false
-
-    var body: some View {
-        Pane(highlighted: isTargeted) {
-            if let url, let image = NSImage(contentsOf: url) {
-                Image(nsImage: image).resizable().scaledToFit().padding(10)
-            } else {
-                Label("Drop an image", systemImage: "photo.on.rectangle.angled")
-                    .foregroundStyle(.secondary)
-            }
-        }
         .dropDestination(for: URL.self) { urls, _ in
-            guard let first = urls.first else { return false }
-            url = first
+            guard let url = urls.first, let dropped = NSImage(contentsOf: url) else { return false }
+            image = dropped
+            name = url.deletingPathExtension().lastPathComponent
+            marks = []
             return true
-        } isTargeted: { isTargeted = $0 }
+        }
+        .toolbar {
+            Picker("Tool", selection: $tool) {
+                Label("Arrow", systemImage: "arrow.up.right").tag(Mark.Tool.arrow)
+                Label("Pen", systemImage: "scribble").tag(Mark.Tool.pen)
+            }
+            .pickerStyle(.segmented)
+
+            HStack {
+                ForEach(colors, id: \.self) { c in
+                    Circle().fill(c)
+                        .frame(width: 18, height: 18)
+                        .padding(3)
+                        .overlay(Circle().stroke(.primary, lineWidth: c == color ? 2 : 0))
+                        .onTapGesture { color = c }
+                }
+            }
+            .padding(.horizontal, 8)
+
+            Button("Undo", systemImage: "arrow.uturn.backward") { marks.removeLast() }
+                .keyboardShortcut("z")
+                .disabled(marks.isEmpty)
+
+            Button("Save", systemImage: "square.and.arrow.down", action: save)
+                .keyboardShortcut("s")
+        }
+    }
+
+    func save() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.png]
+        panel.nameFieldStringValue = "\(name)-marked.png"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        try? renderPNG(image: image, marks: marks)?.write(to: url)
     }
 }
 
-/// Shows the result and lets you drag it out as a real file.
-struct ResultView: View {
-    let url: URL?
-    let isRunning: Bool
+// MARK: - Drawing
+
+/// One arrow or pen stroke, in the image's own coordinates.
+struct Mark {
+    enum Tool { case arrow, pen }
+    var tool: Tool
+    var color: Color
+    var points: [CGPoint]
+
+    /// `s` is the base line width; everything scales with it.
+    func draw(in ctx: GraphicsContext, s: CGFloat) {
+        switch tool {
+        case .pen:
+            var path = Path()
+            path.addLines(points)
+            ctx.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: s * 2, lineCap: .round, lineJoin: .round))
+            ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: s, lineCap: .round, lineJoin: .round))
+        case .arrow:
+            let path = arrow(from: points.first!, to: points.last!, s: s)
+            ctx.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: s, lineJoin: .round))
+            ctx.fill(path, with: .color(color))
+        }
+    }
+}
+
+/// A tapered arrow, thin at the tail and wide at the head.
+func arrow(from a: CGPoint, to b: CGPoint, s: CGFloat) -> Path {
+    let length = hypot(b.x - a.x, b.y - a.y)
+    guard length > 0 else { return Path() }
+    let (dx, dy) = ((b.x - a.x) / length, (b.y - a.y) / length)
+    // A point `along` the arrow and `across` it, measured from the tail.
+    func pt(_ along: CGFloat, _ across: CGFloat) -> CGPoint {
+        CGPoint(x: a.x + dx * along - dy * across, y: a.y + dy * along + dx * across)
+    }
+    let neck = length - min(length * 0.6, s * 6)
+    var path = Path()
+    path.addLines([pt(0, s * 0.4), pt(neck, s * 1.2), pt(neck, s * 3), pt(length, 0),
+                   pt(neck, -s * 3), pt(neck, -s * 1.2), pt(0, -s * 0.4)])
+    path.closeSubpath()
+    return path
+}
+
+/// Draws the image with its marks. Used on screen and for saving.
+struct MarkupCanvas: View {
+    let image: NSImage
+    let marks: [Mark]
 
     var body: some View {
-        Pane {
-            if let url, let image = NSImage(contentsOf: url) {
-                Image(nsImage: image).resizable().scaledToFit().padding(10)
-                    .onDrag { fileProvider(for: url) }
-            } else if isRunning {
-                ProgressView()
-            } else {
-                Text("No result yet").foregroundStyle(.secondary)
+        Canvas { ctx, size in
+            ctx.draw(Image(nsImage: image), in: CGRect(origin: .zero, size: size))
+            ctx.scaleBy(x: size.width / image.size.width, y: size.height / image.size.height)
+            ctx.addFilter(.shadow(color: .black.opacity(0.4), radius: 3))
+            let s = max(image.size.width, image.size.height) / 150
+            ctx.drawLayer { layer in
+                for mark in marks { mark.draw(in: layer, s: s) }
             }
         }
     }
 }
 
-/// A rounded box both sides share.
-struct Pane<Content: View>: View {
-    var highlighted = false
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        ZStack { content }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.quaternary.opacity(highlighted ? 1 : 0.4),
-                        in: RoundedRectangle(cornerRadius: 12))
-    }
-}
-
-// MARK: - Helpers
-
-/// Runs a command-line tool off the main thread. Returns its exit code and output.
-func run(_ tool: String, _ args: [String]) async -> (status: Int32, log: String) {
-    await Task.detached {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: tool)
-        process.arguments = args
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        do { try process.run() } catch { return (-1, error.localizedDescription) }
-        // Read before waiting: a tool that fills the pipe would otherwise block forever.
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return (process.terminationStatus, String(decoding: data, as: UTF8.self))
-    }.value
-}
-
-/// Drag payload that Finder copies as a file.
-/// `suggestedName` has no extension: the receiver adds it from the type (else `foo.png.png`).
-func fileProvider(for url: URL) -> NSItemProvider {
-    let provider = NSItemProvider()
-    provider.suggestedName = url.deletingPathExtension().lastPathComponent
-    let type = UTType(filenameExtension: url.pathExtension) ?? .data
-    provider.registerFileRepresentation(forTypeIdentifier: type.identifier,
-                                        fileOptions: [], visibility: .all) { done in
-        done(url, false, nil)
-        return nil
-    }
-    return provider
-}
-
-/// `dir/stem.ext`, or `stem-2.ext`, `stem-3.ext`, … if that already exists.
-func uniqueURL(in dir: URL, stem: String, ext: String) -> URL {
-    var url = dir.appendingPathComponent("\(stem).\(ext)")
-    var n = 2
-    while FileManager.default.fileExists(atPath: url.path) {
-        url = dir.appendingPathComponent("\(stem)-\(n).\(ext)")
-        n += 1
-    }
-    return url
+/// Renders the marked-up image at the original's full pixel size.
+@MainActor
+func renderPNG(image: NSImage, marks: [Mark]) -> Data? {
+    let renderer = ImageRenderer(content: MarkupCanvas(image: image, marks: marks)
+        .frame(width: image.size.width, height: image.size.height))
+    // Images drawn in code (like the blank canvas) report 0 pixels: save those at 2x.
+    let pixels = image.representations.first?.pixelsWide ?? 0
+    renderer.scale = pixels > 0 ? CGFloat(pixels) / image.size.width : 2
+    guard let cg = renderer.cgImage else { return nil }
+    return NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])
 }
