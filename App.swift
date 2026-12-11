@@ -33,6 +33,7 @@ struct ContentView: View {
     @State private var marks: [Mark] = []
     @State private var tool = Mark.Tool.arrow
     @State private var color = Color.red
+    @State private var size = 1.0
     @State private var isDrawing = false
 
     var body: some View {
@@ -45,7 +46,7 @@ struct ContentView: View {
                         if isDrawing {
                             marks[marks.count - 1].points.append(p)
                         } else {
-                            marks.append(Mark(tool: tool, color: color, points: [p]))
+                            marks.append(Mark(tool: tool, color: color, size: size, points: [p]))
                             isDrawing = true
                         }
                     }
@@ -80,6 +81,18 @@ struct ContentView: View {
             }
             .padding(.horizontal, 8)
 
+            Slider(value: $size, in: 0.5...3)
+                .frame(width: 100)
+                .padding(.horizontal, 8)
+                .help("Line width")
+
+            Button("New", systemImage: "plus.square") {
+                image = blankCanvas
+                name = "skribl"
+                marks = []
+            }
+            .help("New blank canvas")
+
             Button("Undo", systemImage: "arrow.uturn.backward") { marks.removeLast() }
                 .keyboardShortcut("z")
                 .disabled(marks.isEmpty)
@@ -105,6 +118,7 @@ struct Mark {
     enum Tool { case arrow, pen }
     var tool: Tool
     var color: Color
+    var size: CGFloat
     var points: [CGPoint]
 
     /// `s` is the base line width; everything scales with it.
@@ -116,14 +130,18 @@ struct Mark {
             ctx.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: s * 2, lineCap: .round, lineJoin: .round))
             ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: s, lineCap: .round, lineJoin: .round))
         case .arrow:
-            let path = arrow(from: points.first!, to: points.last!, s: s)
+            let (a, b) = (points.first!, points.last!)
+            // Short arrows get thinner, so they keep their shape (like Skitch).
+            let s = min(s, hypot(b.x - a.x, b.y - a.y) / 20)
+            let path = arrow(from: a, to: b, s: s)
             ctx.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: s, lineJoin: .round))
             ctx.fill(path, with: .color(color))
         }
     }
 }
 
-/// A tapered arrow, thin at the tail and wide at the head.
+/// A Skitch-style arrow: round tail, a stem that flares out in a curve,
+/// and a head with swept-back barbs.
 func arrow(from a: CGPoint, to b: CGPoint, s: CGFloat) -> Path {
     let length = hypot(b.x - a.x, b.y - a.y)
     guard length > 0 else { return Path() }
@@ -132,10 +150,18 @@ func arrow(from a: CGPoint, to b: CGPoint, s: CGFloat) -> Path {
     func pt(_ along: CGFloat, _ across: CGFloat) -> CGPoint {
         CGPoint(x: a.x + dx * along - dy * across, y: a.y + dy * along + dx * across)
     }
-    let neck = length - min(length * 0.6, s * 6)
+    let tail = s * 0.5, neck = s * 1.4, barb = s * 3.5
+    let headStart = length - s * 6
     var path = Path()
-    path.addLines([pt(0, s * 0.4), pt(neck, s * 1.2), pt(neck, s * 3), pt(length, 0),
-                   pt(neck, -s * 3), pt(neck, -s * 1.2), pt(0, -s * 0.4)])
+    let angle = atan2(dy, dx)
+    path.addArc(center: a, radius: tail, startAngle: .radians(angle - .pi / 2),
+                endAngle: .radians(angle + .pi / 2), clockwise: true)
+    path.addQuadCurve(to: pt(headStart, neck), control: pt(headStart * 0.7, tail))
+    path.addLine(to: pt(headStart - s, barb))
+    path.addLine(to: pt(length, 0))
+    path.addLine(to: pt(headStart - s, -barb))
+    path.addLine(to: pt(headStart, -neck))
+    path.addQuadCurve(to: pt(0, -tail), control: pt(headStart * 0.7, -tail))
     path.closeSubpath()
     return path
 }
@@ -152,7 +178,7 @@ struct MarkupCanvas: View {
             ctx.addFilter(.shadow(color: .black.opacity(0.4), radius: 3))
             let s = max(image.size.width, image.size.height) / 150
             ctx.drawLayer { layer in
-                for mark in marks { mark.draw(in: layer, s: s) }
+                for mark in marks { mark.draw(in: layer, s: s * mark.size) }
             }
         }
     }
