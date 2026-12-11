@@ -1,17 +1,15 @@
 # Single-file macOS apps
 
-A native SwiftUI app in one Swift file. You don't need an Xcode project or any dependencies, just the Command Line Tools (`xcode-select --install`).
+Native SwiftUI apps in one file, without an Xcode project. Nice to quickly build a small throwaway app, like a better bash script. Works well with coding agents, one file is easy to read and change. 
 
-It works well with coding agents like Claude Code, because one file is easy to read and change. It's also a quick way to put a native window around a shell script.
-
-## How it works
+## How?
 
 1. **Write one Swift file with `@main`.** Put it on your `App` struct, with your SwiftUI views below it in the same file.
-2. **Compile it.** `-parse-as-library` is what lets `@main` work in a single file:
+2. **Compile it.** `-parse-as-library` lets `@main` work in a single file:
    ```sh
    xcrun swiftc -O -parse-as-library -target arm64-apple-macos14.0 App.swift -o MyApp
    ```
-3. **Make a bundle.** A `.app` is just a folder. Put the binary in `MyApp.app/Contents/MacOS/MyApp`.
+3. **Make a bundle.** An `.app` is just a folder. Put the binary in `MyApp.app/Contents/MacOS/MyApp`.
 4. **Add `MyApp.app/Contents/Info.plist`.** These are the keys you need:
    ```xml
    <key>CFBundleExecutable</key><string>MyApp</string>
@@ -21,7 +19,7 @@ It works well with coding agents like Claude Code, because one file is easy to r
    ```
 5. **Sign it ad hoc** so macOS will run it on this Mac: `codesign --force --sign - MyApp.app`
 
-That's it. [`build.sh`](build.sh) does all five steps. Set `APP` and `BUNDLE_ID` at the top, then run it.
+Done. [`build.sh`](build.sh) does all five steps. Set `APP` and `BUNDLE_ID` at the top, then run it.
 
 Your editor may warn that "'main' attribute cannot be used in a module that contains top-level code". The editor doesn't know about `-parse-as-library`, so you can ignore this. The build is fine.
 
@@ -29,10 +27,10 @@ Your editor may warn that "'main' attribute cannot be used in a module that cont
 
 ```sh
 ./build.sh
-open Scribble.app
+open skribl.app
 ```
 
-Scribble is a tiny image markup tool, a bit like Skitch. Draw red arrows (with a white outline, of course) or scribble on the blank canvas, or drop an image to mark it up. Pick a color, undo with ⌘Z, and save a PNG with ⌘S.
+skribl is a tiny image markup tool, like 10% of Skitch. Draw arrows and lines, in colors and drag in an image to scribble upon.
 
 It shows:
 
@@ -43,7 +41,7 @@ It shows:
 
 ## Make your own
 
-Ask your agent something like:
+Ask your friendly agent something like:
 
 > Using App.swift and build.sh as a template, make a single-file SwiftUI app that [does X]. Rename it in build.sh, and rebuild with ./build.sh until it compiles cleanly.
 

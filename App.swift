@@ -1,9 +1,9 @@
 // App.swift: a complete macOS app in one file.
 //
-// Example: a tiny image markup tool. Drop an image, draw arrows and scribbles,
-// save it as a PNG.
+// Example: a tiny image markup tool. Draw arrows and scribbles on a blank canvas
+// or a dropped image, and save it as a PNG.
 //
-// Build: ./build.sh    Run: open Scribble.app
+// Build: ./build.sh    Run: open skribl.app
 
 import SwiftUI
 import UniformTypeIdentifiers
@@ -18,9 +18,9 @@ let blankCanvas = NSImage(size: NSSize(width: 1200, height: 600), flipped: false
 }
 
 @main
-struct ScribbleApp: App {
+struct SkriblApp: App {
     var body: some Scene {
-        WindowGroup("Scribble") {
+        WindowGroup("skribl") {
             ContentView()
                 .frame(minWidth: 600, minHeight: 400)
         }
@@ -29,7 +29,7 @@ struct ScribbleApp: App {
 
 struct ContentView: View {
     @State private var image = blankCanvas
-    @State private var name = "scribble"
+    @State private var name = "skribl"
     @State private var marks: [Mark] = []
     @State private var tool = Mark.Tool.arrow
     @State private var color = Color.red

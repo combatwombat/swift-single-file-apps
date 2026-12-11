@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-APP="Scribble"                  # bundle and binary name
+APP="skribl"                    # bundle and binary name
 BUNDLE_ID="local.example.$APP"  # change to your own reverse-DNS id
 MIN_OS="14.0"
 
