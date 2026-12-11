@@ -25,12 +25,15 @@ Your editor may warn that "'main' attribute cannot be used in a module that cont
 
 ## The example
 
+<img width="1012" height="564" alt="Bildschirmfoto 2026-12-11 um 17 16 38" src="https://github.com/user-attachments/assets/a39e411d-8744-4333-b1cb-77bad36c53e8" />
+
+
 ```sh
 ./build.sh
 open skribl.app
 ```
 
-skribl is a tiny image markup tool, like 10% of Skitch. Draw arrows and lines, in colors and drag in an image to scribble upon.
+skribl is a tiny image markup tool, like 10% of Skitch, in 198 lines of Swift. Draw arrows and lines, in colors and drag in an image to scribble upon.
 
 It shows:
 
