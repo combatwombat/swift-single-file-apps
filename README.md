@@ -4,20 +4,20 @@ Native SwiftUI apps in one file, without an Xcode project. Nice to quickly build
 
 ## How?
 
-1. **Write one Swift file with `@main`.** Put it on your `App` struct, with your SwiftUI views below it in the same file.
-2. **Compile it.** `-parse-as-library` lets `@main` work in a single file:
+1. Write one Swift file with `@main`, put it on your `App` struct, with your SwiftUI views below it in the same file.
+2. Compile with `-parse-as-library` to let `@main` work in a single file:
    ```sh
    xcrun swiftc -O -parse-as-library -target arm64-apple-macos14.0 App.swift -o MyApp
    ```
-3. **Make a bundle.** An `.app` is just a folder. Put the binary in `MyApp.app/Contents/MacOS/MyApp`.
-4. **Add `MyApp.app/Contents/Info.plist`.** These are the keys you need:
+3. Create an `.app` folder. Put the binary in `MyApp.app/Contents/MacOS/MyApp`.
+4. Add `MyApp.app/Contents/Info.plist` with:
    ```xml
    <key>CFBundleExecutable</key><string>MyApp</string>
    <key>CFBundleIdentifier</key><string>com.example.MyApp</string>
    <key>CFBundlePackageType</key><string>APPL</string>
    <key>NSPrincipalClass</key><string>NSApplication</string>
    ```
-5. **Sign it ad hoc** so macOS will run it on this Mac: `codesign --force --sign - MyApp.app`
+5. Sign it ad hoc so macOS will run it on this Mac: `codesign --force --sign - MyApp.app`
 
 Done. [`build.sh`](build.sh) does all five steps. Set `APP` and `BUNDLE_ID` at the top, then run it.
 
