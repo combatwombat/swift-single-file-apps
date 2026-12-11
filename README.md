@@ -23,7 +23,7 @@ Done. [`build.sh`](build.sh) does all five steps. Set `APP` and `BUNDLE_ID` at t
 
 Your editor may warn that "'main' attribute cannot be used in a module that contains top-level code". The editor doesn't know about `-parse-as-library`, so you can ignore this. The build is fine.
 
-## The example
+## Example app
 
 <img width="1012" height="564" alt="Bildschirmfoto 2026-12-11 um 17 16 38" src="https://github.com/user-attachments/assets/a39e411d-8744-4333-b1cb-77bad36c53e8" />
 
